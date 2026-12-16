@@ -1,4 +1,4 @@
-# otel-llm-pipeline-tracing
+# Tracing an LLM pipeline with OpenTelemetry
 
 An LLM request stops being one model call the moment retrieval or tools enter the picture.
 This is a small travel advisor with **three execution paths** — plain generation, RAG, and a
@@ -6,12 +6,12 @@ tool-calling agent — instrumented end to end with OpenTelemetry, plus the anal
 the spans back and says what went wrong.
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 
 python main.py                   # all three paths, with span trees and findings
 python main.py --compare         # the agent bug that costs 3x and never fails
 python main.py --exporter otlp   # ship to a real collector instead
-pytest -q
+python -m pytest -q
 ```
 
 ## The problem
@@ -60,39 +60,7 @@ way an agentic pipeline gets expensive, and span-level tool attribution is what 
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    Q["question"]
-
-    subgraph app["instrumented application"]
-        direction TB
-        B["paths.basic<br/>1 model call"]
-        R["paths.rag<br/>retrieve → assemble → generate"]
-        A["paths.agentic<br/>tool loop → generate"]
-        L["llm.py<br/>chat / embeddings<br/>gen_ai.* attributes"]
-        RT["retrieval.py<br/>vector search<br/>chunk ids + scores"]
-        T["tools.py<br/>tool name + arguments"]
-    end
-
-    subgraph otel["OpenTelemetry"]
-        TP["TracerProvider<br/>+ Resource"]
-        SP["SimpleSpanProcessor"]
-    end
-
-    MEM["InMemory<br/>exporter"]
-    CON["Console<br/>exporter"]
-    OTLP["OTLP/HTTP<br/>→ collector"]
-    AN["analysis.py<br/>tree, totals, findings"]
-
-    Q --> B & R & A
-    B --> L
-    R --> RT --> L
-    A --> T
-    A --> L
-    B & R & A -.spans.-> TP --> SP
-    SP --> MEM & CON & OTLP
-    MEM --> AN
-```
+![Tracing an LLM pipeline with OpenTelemetry · Architecture and data flow](docs/architecture.svg)
 
 Every span in the application is opened with a tracer that is **passed in**, never fetched
 from the global provider. The second `set_tracer_provider` call in a process is silently
